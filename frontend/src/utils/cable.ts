@@ -1,5 +1,6 @@
 import { createConsumer } from "@rails/actioncable";
 import { appSettings } from "./constants";
+import { authStorage } from '@/lib/auth-storage';
 
 /**
  * Creates an ActionCable consumer with JWT auth via URL param.
@@ -14,17 +15,17 @@ import { appSettings } from "./constants";
  * changes, and ActionCable only reconnects and resubscribes; it does not replay.
  */
 export function createAuthenticatedConsumer(onResync?: () => void) {
-  if (!localStorage.getItem("messy_token")) return null;
+  if (!authStorage.getItem("messy_token")) return null;
 
   const getUrl = () => {
-    const token = localStorage.getItem("messy_token");
+    const token = authStorage.getItem("messy_token");
     if (!token) return null;
     const apiUrl = appSettings.apiBaseUrl || "";
     let url = apiUrl.replace(/^http/, "ws") + "/cable?token=" + encodeURIComponent(token);
     // Operators can be working in a workspace other than their default, and a
     // WebSocket can't send X-Account-Id. The server verifies membership before
     // honouring it, so an unentitled id just falls back to the default workspace.
-    const workspaceId = localStorage.getItem("messy_active_workspace");
+    const workspaceId = authStorage.getItem("messy_active_workspace");
     if (workspaceId) url += "&account_id=" + encodeURIComponent(workspaceId);
     return url;
   };

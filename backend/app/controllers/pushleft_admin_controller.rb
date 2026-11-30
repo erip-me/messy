@@ -125,7 +125,7 @@ class PushleftAdminController < ActionController::API
     },
     {
       name: "users", label: "Users", singular: "User", kind: "user",
-      can: %w[list show create update delete], search: true,
+      can: %w[list show create update delete sign_in], search: true,
       model: User, preload: %i[account account_memberships], default_sort: "-last_login_at",
       search_scope: ->(scope, like) { scope.where("users.name ILIKE :q OR users.email ILIKE :q", q: like) },
       views: [
@@ -403,6 +403,35 @@ class PushleftAdminController < ActionController::API
       end
 
     render json: { item: item(res, record), message: message }
+  end
+
+  # "Sign in as": a link on the dashboard's origin that signs a browser in as
+  # this person once, within a minute, for at most an hour (SignInGrant). The
+  # grant row is the audit record of who, in which role, and why.
+  def sign_in
+    res = find_resource("sign_in")
+    user = find_record(res)
+    # A super admin can open every workspace: signing in as one is a way around
+    # the console's own roles.
+    refuse!(403, "forbidden", "You cannot sign in as a super admin") if user.is_super_admin?
+    frontend = URI.parse(ENV["FRONTEND_URL"].to_s)
+    refuse!(409, "conflict", "FRONTEND_URL is not an https address") unless frontend.is_a?(URI::HTTPS) && frontend.host
+
+    raw = request.raw_post
+    body = raw.blank? ? {} : JSON.parse(raw)
+    reason = body.is_a?(Hash) && body["reason"].is_a?(String) ? body["reason"].strip : ""
+    unless reason.length.between?(3, 200) && !reason.include?("\0")
+      refuse!(422, "invalid", "Give a reason of 3 to 200 characters", "reason" => "must be 3 to 200 characters")
+    end
+
+    grant, token = SignInGrant.issue!(user: user, by: @claims["sub"].to_s.first(255),
+                                      role: @claims["role"]&.to_s&.first(50), reason: reason)
+    Rails.logger.info("[SignInAs] granted grant=#{grant.id} user=#{user.id} sub=#{grant.granted_by.inspect} " \
+                      "role=#{grant.granted_by_role.inspect} reason=#{reason.inspect}")
+    link = frontend.dup.tap { |u| u.path, u.query, u.fragment = "/sign-in-as/#{token}", nil, nil }
+    render json: { open: link.to_s }
+  rescue JSON::ParserError
+    bad_request!("The body is not valid JSON")
   end
 
   def not_found

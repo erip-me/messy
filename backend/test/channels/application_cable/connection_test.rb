@@ -12,6 +12,17 @@ module ApplicationCable
       assert_equal user.account_id, connection.account_id
     end
 
+    test "a sign-in-as token never connects as a super admin" do
+      token = JWT.encode({ id: users(:admin).id, imp: "ops@example.com", exp: 1.hour.from_now.to_i },
+                         Rails.application.secret_key_base)
+      assert_reject_connection { connect params: { token: token } }
+
+      regular = JWT.encode({ id: users(:regular).id, imp: "ops@example.com", exp: 1.hour.from_now.to_i },
+                           Rails.application.secret_key_base)
+      connect params: { token: regular }
+      assert_equal users(:regular).id, connection.current_user.id
+    end
+
     test "connects with visitor token and widget_key" do
       widget = chat_widget_settings(:acme_settings)
 

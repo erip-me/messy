@@ -22,7 +22,9 @@ module ApplicationCable
       return nil unless token
 
       decoded = JWT.decode(token, Rails.application.secret_key_base, true, algorithm: "HS256")
-      User.find_by(id: decoded.first["id"])
+      user = User.find_by(id: decoded.first["id"])
+      # "Sign in as" never reaches a super admin, as in ApplicationController.
+      user unless user&.is_super_admin? && decoded.first["imp"]
     rescue JWT::DecodeError, JWT::ExpiredSignature
       nil
     end

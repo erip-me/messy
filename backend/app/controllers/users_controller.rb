@@ -185,8 +185,10 @@ class UsersController < ApplicationController
       user: UserResource.new(current_user, params: { account: resolved_account }).to_h,
       workspaces: workspaces_for(current_user),
       pending_workspaces: pending_workspaces_for(current_user),
-      token: generate_jwt(current_user)
-    }, status: :ok
+      # A "Sign in as" session ends with its own token: no renewal.
+      token: (generate_jwt(current_user) unless signed_in_by),
+      signed_in_by: signed_in_by
+    }.compact, status: :ok
   end
 
   private

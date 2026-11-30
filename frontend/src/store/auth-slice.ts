@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { authStorage, SIGN_IN_AS_KEY } from '@/lib/auth-storage';
 
 interface User {
   id: string;
@@ -30,9 +31,9 @@ interface AuthState {
   token: string | null;
 }
 
-const savedToken = localStorage.getItem('messy_token');
-const savedUser = localStorage.getItem('messy_user');
-const savedAccount = localStorage.getItem('messy_account');
+const savedToken = authStorage.getItem('messy_token');
+const savedUser = authStorage.getItem('messy_user');
+const savedAccount = authStorage.getItem('messy_account');
 
 const initialState: AuthState = {
   isAuthenticated: !!savedToken,
@@ -53,23 +54,24 @@ const authSlice = createSlice({
       // avoids wrongly redirecting to onboarding after an idle session.
       if ('account' in action.payload) state.account = action.payload.account || null;
       if (action.payload.token) state.token = action.payload.token;
-      if (action.payload.token) localStorage.setItem('messy_token', action.payload.token);
-      if (action.payload.user) localStorage.setItem('messy_user', JSON.stringify(action.payload.user));
-      if (action.payload.account) localStorage.setItem('messy_account', JSON.stringify(action.payload.account));
+      if (action.payload.token) authStorage.setItem('messy_token', action.payload.token);
+      if (action.payload.user) authStorage.setItem('messy_user', JSON.stringify(action.payload.user));
+      if (action.payload.account) authStorage.setItem('messy_account', JSON.stringify(action.payload.account));
     },
     logout: (state) => {
       state.isAuthenticated = false;
       state.user = null;
       state.account = null;
       state.token = null;
-      localStorage.removeItem('messy_token');
-      localStorage.removeItem('messy_user');
-      localStorage.removeItem('messy_account');
+      authStorage.removeItem('messy_token');
+      authStorage.removeItem('messy_user');
+      authStorage.removeItem('messy_account');
+      authStorage.removeItem(SIGN_IN_AS_KEY);
     },
     updateUser: (state, action: PayloadAction<Partial<User>>) => {
       if (state.user) {
         state.user = { ...state.user, ...action.payload };
-        localStorage.setItem('messy_user', JSON.stringify(state.user));
+        authStorage.setItem('messy_user', JSON.stringify(state.user));
       }
     },
   },

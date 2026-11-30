@@ -4,6 +4,7 @@ import { store } from '../store';
 import { logout, setCredentials } from '../store/auth-slice';
 import { clearEnvironment } from '../store/environment-slice';
 import { clearWorkspace } from '../store/workspace-slice';
+import { authStorage } from '@/lib/auth-storage';
 
 const request = axios.create({
   baseURL: appSettings.apiBaseUrl,
@@ -25,7 +26,7 @@ function tokenExpiresWithin(token: string, seconds: number): boolean {
 }
 
 function refreshTokenIfNeeded() {
-  const token = store.getState().auth.token || localStorage.getItem("messy_token");
+  const token = store.getState().auth.token || authStorage.getItem("messy_token");
   if (!token || refreshInFlight || !tokenExpiresWithin(token, TOKEN_REFRESH_MARGIN)) return;
 
   refreshInFlight = true;
@@ -44,21 +45,21 @@ function refreshTokenIfNeeded() {
 // Attach JWT token and active environment to every request.
 // Read token from Redux store first (always up-to-date), fall back to localStorage.
 request.interceptors.request.use((config) => {
-  const token = store.getState().auth.token || localStorage.getItem('messy_token');
+  const token = store.getState().auth.token || authStorage.getItem('messy_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
     // Keep localStorage in sync
-    localStorage.setItem('messy_token', token);
+    authStorage.setItem('messy_token', token);
   }
   const activeWorkspaceId =
     store.getState().workspace?.activeWorkspaceId?.toString() ||
-    localStorage.getItem('messy_active_workspace');
+    authStorage.getItem('messy_active_workspace');
   if (activeWorkspaceId) {
     config.headers['X-Account-Id'] = activeWorkspaceId;
   }
   const activeEnvId =
     store.getState().environment?.activeEnvironmentId?.toString() ||
-    localStorage.getItem('messy_active_env');
+    authStorage.getItem('messy_active_env');
   if (activeEnvId) {
     config.headers['X-Environment-Id'] = activeEnvId;
   }
@@ -94,12 +95,13 @@ request.interceptors.response.use(
     }
 
     const isAuthPage = window.location.pathname.startsWith('/login') ||
-                       window.location.pathname.startsWith('/validate');
+                       window.location.pathname.startsWith('/validate') ||
+                       window.location.pathname.startsWith('/sign-in-as');
     if (error.response?.status === 401 && !isAuthPage) {
       // Dispatch logout so Redux state + localStorage are cleared atomically
       store.dispatch(logout());
       // Also wipe persist:root so redux-persist doesn't rehydrate stale session
-      localStorage.removeItem('persist:root');
+      authStorage.removeItem('persist:root');
       window.location.href = '/login';
     }
     return Promise.reject(error);

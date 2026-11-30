@@ -142,6 +142,7 @@ Rails.application.routes.draw do
     patch  ':resource/:id', action: :update
     delete ':resource/:id', action: :destroy
     post   ':resource/:id/actions/:action_name', action: :run_action
+    post   ':resource/:id/sign-in', action: :sign_in
     match  '(*path)', action: :not_found, via: :all
   end
 
@@ -151,6 +152,9 @@ Rails.application.routes.draw do
   post 'tools/email_finder/generate', to: 'email_finder#generate'
   post 'tools/email_finder/verify', to: 'email_finder#verify'
   post 'tools/email_finder/verify_stream', to: 'email_finder#verify_stream'
+
+  # Redeems a one-time "Sign in as" link from the Pushleft console.
+  post 'sign_in_as', to: 'sign_in_grants#redeem'
 
   resources :magic_links, only: [:create] do
     collection do

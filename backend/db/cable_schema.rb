@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_12_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -832,6 +832,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_12_120000) do
     t.index ["account_id"], name: "index_sending_identities_one_default_per_account", unique: true, where: "is_default"
   end
 
+  create_table "sign_in_grants", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "token_digest"
+    t.string "granted_by", null: false
+    t.string "granted_by_role"
+    t.string "reason", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token_digest"], name: "index_sign_in_grants_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_sign_in_grants_on_user_id"
+  end
+
   create_table "social_alternatives", force: :cascade do |t|
     t.bigint "social_post_id", null: false
     t.string "headline"
@@ -1212,6 +1226,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_12_120000) do
   add_foreign_key "rules", "accounts"
   add_foreign_key "rules", "environments"
   add_foreign_key "segments", "accounts"
+  add_foreign_key "sign_in_grants", "users", on_delete: :cascade
   add_foreign_key "social_alternatives", "social_posts"
   add_foreign_key "social_channels", "integrations"
   add_foreign_key "social_channels", "social_regions"

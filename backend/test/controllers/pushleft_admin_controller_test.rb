@@ -222,7 +222,7 @@ class PushleftAdminControllerTest < ActionDispatch::IntegrationTest
     assert_nil field(accounts, "stripe_customer_id")["update"]
 
     assert_equal "user", users["kind"]
-    assert_equal %w[list show create update delete], users["can"]
+    assert_equal %w[list show create update delete sign_in], users["can"]
     assert_equal %w[name email account role], users["fields"].select { |f| f["create"] }.map { |f| f["name"] }
     assert_equal %w[set_super_admin send_sign_in_link], users["actions"].map { |a| a["name"] }
     last_seen = users["fields"].select { |f| f["is"] == "last_seen" }
@@ -816,7 +816,92 @@ class PushleftAdminControllerTest < ActionDispatch::IntegrationTest
     assert_equal "pending_verification", account.reload.status
   end
 
+  # ── Sign in as ───────────────────────────────────────────────────────────────
+
+  test "sign in as: the link works once, within a minute, for an hour, and is audited" do
+    with_frontend_url do
+      user = users(:regular)
+      answer = call("POST", "/users/#{user.id}/sign-in", { reason: "Ticket 4411" })
+      assert_response :success
+      link = answer["open"]
+      assert_match %r{\Ahttps://app\.example\.com/sign-in-as/[\w-]{40,}\z}, link
+      token = link.split("/").last
+
+      grant = SignInGrant.last
+      assert_equal [ user, "ops@example.com", "owner", "Ticket 4411" ],
+                   [ grant.user, grant.granted_by, grant.granted_by_role, grant.reason ]
+      assert_not_equal token, grant.token_digest
+
+      post "/sign_in_as", params: { token: token }, as: :json
+      assert_response :success
+      assert_equal user.id, response.parsed_body.dig("user", "id")
+      assert_equal "ops@example.com", response.parsed_body["signed_in_by"]
+      session_token = response.parsed_body["token"]
+      claims, = JWT.decode(session_token, Rails.application.secret_key_base, true, algorithm: "HS256")
+      assert_equal "ops@example.com", claims["imp"]
+      assert_operator claims["exp"], :<=, 1.hour.from_now.to_i
+      assert grant.reload.used_at
+      assert_nil grant.token_digest
+
+      # The session is not renewed, and says who signed in.
+      get "/users/me", headers: { "Authorization" => "Bearer #{session_token}" }
+      assert_response :success
+      assert_nil response.parsed_body["token"]
+      assert_equal "ops@example.com", response.parsed_body["signed_in_by"]
+      # The browser also holds a super admin's own session cookie: a refused
+      # Sign-in-as token must not fall back to it.
+      https! # the session cookie is secure-only
+      operator = users(:admin)
+      operator.generate_magic_link_token!
+      get "/magic_links/validate", params: { token: operator.magic_link_token }
+      assert_response :success
+
+      user.update!(is_super_admin: true)
+      get "/users/me", headers: { "Authorization" => "Bearer #{session_token}" }
+      assert_response :unauthorized
+      user.update!(is_super_admin: false)
+      deleted = JWT.encode({ id: 0, imp: "ops@example.com", exp: 1.hour.from_now.to_i },
+                           Rails.application.secret_key_base)
+      get "/users/me", headers: { "Authorization" => "Bearer #{deleted}" }
+      assert_response :unauthorized
+      travel 61.minutes do
+        get "/users/me", headers: { "Authorization" => "Bearer #{session_token}" }
+        assert_response :unauthorized
+      end
+
+      post "/sign_in_as", params: { token: token }, as: :json
+      assert_response :gone
+
+      call("POST", "/users/#{user.id}/sign-in", { reason: "Ticket 4412" })
+      late = response.parsed_body["open"].split("/").last
+      travel 61.seconds do
+        post "/sign_in_as", params: { token: late }, as: :json
+        assert_response :gone
+      end
+    end
+  end
+
+  test "sign in as: refused for a super admin and without a reason" do
+    with_frontend_url do
+      call("POST", "/users/#{users(:admin).id}/sign-in", { reason: "Ticket 4411" })
+      assert_response :forbidden
+      assert_equal "forbidden", response.parsed_body.dig("error", "code")
+
+      call("POST", "/users/#{users(:regular).id}/sign-in", { reason: "no" })
+      assert_response :unprocessable_entity
+      assert_equal 0, SignInGrant.count
+    end
+  end
+
   private
+
+  def with_frontend_url
+    saved = ENV["FRONTEND_URL"]
+    ENV["FRONTEND_URL"] = "https://app.example.com"
+    yield
+  ensure
+    ENV["FRONTEND_URL"] = saved
+  end
 
   def claims(method, path, body = "", **overrides)
     now = Time.now.to_i
