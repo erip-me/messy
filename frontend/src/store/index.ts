@@ -2,14 +2,14 @@ import { configureStore, combineReducers } from '@reduxjs/toolkit';
 import { persistStore, persistReducer } from 'redux-persist';
 import storage from 'redux-persist/lib/storage';
 import sessionStorageEngine from 'redux-persist/lib/storage/session';
-import { authStorage } from '@/lib/auth-storage';
+import { signInAsTab } from '@/lib/auth-storage';
 import authSlice from './auth-slice';
 import environmentSlice from './environment-slice';
 import workspaceSlice from './workspace-slice';
 
 const persistConfig = {
   key: 'root',
-  storage: authStorage === localStorage ? storage : sessionStorageEngine,
+  storage: signInAsTab ? sessionStorageEngine : storage,
   whitelist: ['auth'],
 };
 
