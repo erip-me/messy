@@ -122,6 +122,5 @@ Rails.application.configure do
   config.action_mailer.default_url_options = { host: api_uri.host, port: api_uri.port }
 
   # Configure Active Storage URLs
-  config.active_storage.variant_processor = :mini_magick
   Rails.application.routes.default_url_options[:protocol] = api_uri.scheme
 end

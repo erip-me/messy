@@ -48,7 +48,7 @@ gem 'jsbundling-rails'
 # Use Active Storage variants (e.g. converting non-JPEG creatives to JPEG for the
 # Instagram image API). Needs an image processor — ImageMagick, installed in the
 # Docker image — via the mini_magick backend (config.active_storage.variant_processor).
-gem 'image_processing', '~> 1.2'
+gem 'image_processing', '~> 2.0', '>= 2.0.3'
 gem 'mini_magick', '~> 5.0'
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible

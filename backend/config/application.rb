@@ -9,6 +9,8 @@ Bundler.require(*Rails.groups)
 module Messy
   class Application < Rails::Application
     config.load_defaults 8.0
+    # Every environment: the image ships ImageMagick, not libvips (see the Gemfile).
+    config.active_storage.variant_processor = :mini_magick
 
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use ActionDispatch::Session::CookieStore,
