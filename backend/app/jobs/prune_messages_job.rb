@@ -33,6 +33,7 @@ class PruneMessagesJob < ApplicationJob
 
       Delivery.where(message_id: all_ids).delete_all
       Open.where(message_id: all_ids).delete_all
+      Click.where(message_id: all_ids).delete_all
       purge_attachments(all_ids)
       Message.where(id: child_ids).delete_all
       Message.where(id: message_ids).delete_all

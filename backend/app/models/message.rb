@@ -19,10 +19,11 @@ class Message < ApplicationRecord
   SECURITY_SENSITIVE_PATTERN = /(?<![a-z])(?:otp|magic|2fa|mfa|passwords?|passcode|verif\w*|one.?time|sign.?in|log.?in|activate|reset|security|confirm.?email|email.?confirm)/i
 
   has_many_attached :attachments
-  has_many :deliveries
-  has_many :opens
-  has_many :clicks
-  has_many :child_messages, class_name: 'Message', foreign_key: :parent_message_id
+  # Their foreign keys would refuse the delete of a message that still has them.
+  has_many :deliveries, dependent: :delete_all
+  has_many :opens, dependent: :delete_all
+  has_many :clicks, dependent: :delete_all
+  has_many :child_messages, class_name: 'Message', foreign_key: :parent_message_id, dependent: :destroy
 
   belongs_to :account
   belongs_to :environment

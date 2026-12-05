@@ -120,6 +120,19 @@ class PruneMessagesJobTest < ActiveSupport::TestCase
     assert_nil Delivery.find_by(id: delivery.id), "Delivery should be deleted with its message"
   end
 
+  test "deletes associated clicks when pruning a message" do
+    @account.update_column(:message_retention_days, 30)
+
+    old_msg = create_message(created_at: 60.days.ago)
+    click = Click.create!(message: old_msg, account: @account, url: "https://example.com",
+                          clicked_at: 59.days.ago)
+
+    PruneMessagesJob.perform_now
+
+    assert_nil Message.find_by(id: old_msg.id)
+    assert_nil Click.find_by(id: click.id), "Click should be deleted with its message"
+  end
+
   test "deletes associated opens when pruning a message" do
     @account.update_column(:message_retention_days, 30)
 
