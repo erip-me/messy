@@ -42,6 +42,12 @@ export default defineConfig({
   preview: {
     allowedHosts: allowedHosts,
   },
+  // Source maps for error tracking: written next to the bundles, with no
+  // sourceMappingURL comment, so browsers never fetch them. The deploy uploads
+  // them and drops them from the image.
+  build: {
+    sourcemap: 'hidden',
+  },
   plugins: [react(), svgr()],
   resolve: {
     alias: {

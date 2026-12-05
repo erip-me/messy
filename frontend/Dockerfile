@@ -19,7 +19,10 @@ COPY . .
 RUN touch .env
 
 # Build the application
-RUN yarn build
+# The source maps are for error tracking, not for serving. This image is the
+# self-host build: it reports to no Sentry of ours, so nothing uploads them here.
+# A self-hoster with their own Sentry uploads dist/**/*.map from `yarn build`.
+RUN yarn build && find dist -name '*.map' -delete
 
 # Production stage
 FROM node:20-alpine
