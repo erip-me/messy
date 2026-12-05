@@ -55,8 +55,7 @@ git config core.hooksPath .githooks
 ```
 
 - **pre-push**: runs `push-tests` (lanes in `.push-tests`): the tests of the changed
-  files only. A failed test stops the push. 30 s after the push it starts the full
-  suite on Pushleft.
+  files only. A failed test stops the push.
 
 ### Backend
 ```bash
@@ -83,11 +82,10 @@ with rich data and fake provider credentials — useful for screenshots and UI w
 Backend tests: `cd backend && bin/rails test`.
 
 - Run the tests of the code you changed. `git push` runs `push-tests`.
-- The full suite runs on Pushleft: schedule `tests` (nightly, and after each push),
-  through `bin/ci-tests`. Check it from `~/Development/messy-deploy/pushleft` with
-  `pl --org empire schedules tests tests`.
-- Fix real failures from `pl --org empire schedules tests tests --prompt`. Leave flaky
-  tests alone unless the task is the flakiness.
+- GitHub CI runs the full suite on every push. A nightly run on Pushleft (schedule
+  `tests`, through `bin/ci-tests`) runs it too and reruns failures to find flaky tests.
+- Fix real failures from the nightly run. Leave flaky tests alone unless the task is
+  the flakiness. Where to check the run is in CLAUDE.local.md.
 
 ### End-to-end: `bin/e2e`
 

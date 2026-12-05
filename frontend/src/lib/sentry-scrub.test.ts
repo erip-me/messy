@@ -4,11 +4,11 @@ import { scrub, scrubEvent } from './sentry-scrub';
 describe('sentry scrub', () => {
   it('filters token path segments and query values', () => {
     const token = 'Ab3_' + 'x'.repeat(40);
-    expect(scrub(`https://app.messy.sh/validate/${token}`)).toBe('https://app.messy.sh/validate/[filtered]');
-    expect(scrub('https://api.messy.sh/magic_links?token=abc&email=a@b.c')).toBe(
-      'https://api.messy.sh/magic_links?token=[filtered]&email=[filtered]',
+    expect(scrub(`https://app.shipyard.test/validate/${token}`)).toBe('https://app.shipyard.test/validate/[filtered]');
+    expect(scrub('https://api.shipyard.test/magic_links?token=abc&email=a@b.c')).toBe(
+      'https://api.shipyard.test/magic_links?token=[filtered]&email=[filtered]',
     );
-    expect(scrub('https://app.messy.sh/messages/42/edit')).toBe('https://app.messy.sh/messages/42/edit');
+    expect(scrub('https://app.shipyard.test/messages/42/edit')).toBe('https://app.shipyard.test/messages/42/edit');
   });
 
   it('scrubs nested event fields', () => {
