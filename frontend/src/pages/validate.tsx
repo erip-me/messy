@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setCredentials } from '../store/auth-slice';
@@ -10,9 +10,13 @@ export default function ValidatePage() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const [error, setError] = useState<string | null>(null);
+  // A magic link is single-use: StrictMode's second effect run would 401 on the
+  // already-consumed token and show "expired". Redeem once per token.
+  const sentFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || sentFor.current === token) return;
+    sentFor.current = token;
 
     (async () => {
       try {

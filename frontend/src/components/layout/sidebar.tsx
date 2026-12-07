@@ -244,17 +244,22 @@ export function Sidebar({ onNavigate }: SidebarProps = {}) {
   };
 
   useEffect(() => {
-    const cable = createAuthenticatedConsumer(refreshUnread);
+    // A switch re-runs this effect; replies for the previous workspace that land
+    // after cleanup must not overwrite the new workspace's values.
+    let stale = false;
+    const loadUnread = () =>
+      getConversationStats().then((res) => { if (!stale) setInboxUnread(res.data.unread); }).catch(() => {});
+    const cable = createAuthenticatedConsumer(loadUnread);
     if (!cable) return;
     cableRef.current = cable;
 
     // Load current status + unread count
     request.get('/operator_profile').then((res) => {
-      if (res.data.operator_profile) {
+      if (!stale && res.data.operator_profile) {
         setOperatorStatus(res.data.operator_profile.availability || 'offline');
       }
     }).catch(() => {});
-    refreshUnread();
+    loadUnread();
 
     const sub = cable.subscriptions.create(
       { channel: 'OperatorPresenceChannel' },
@@ -267,7 +272,7 @@ export function Sidebar({ onNavigate }: SidebarProps = {}) {
       {
         received(data: any) {
           if (data.type === 'new_message' || data.type === 'new_conversation') {
-            refreshUnread();
+            loadUnread();
           }
         },
       }
@@ -280,12 +285,15 @@ export function Sidebar({ onNavigate }: SidebarProps = {}) {
     }, 60000);
 
     return () => {
+      stale = true;
       clearInterval(interval);
       inboxSub.unsubscribe();
       sub.unsubscribe();
       cable.disconnect();
     };
-  }, [user?.id]);
+    // Per workspace: the unread count, operator status and the socket's
+    // account_id all belong to the active workspace.
+  }, [user?.id, activeWorkspaceId]);
 
   // Refresh unread when inbox marks messages as read
   useEffect(() => {
