@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2, Upload } from "lucide-react";
-import { WorkspaceAvatar } from "@/components/layout/sidebar";
+import { WorkspaceAvatar } from "@/components/layout/workspace-switcher";
 import toast from "react-hot-toast";
 import request from "@/utils/request";
 
