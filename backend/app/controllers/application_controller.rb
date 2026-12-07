@@ -53,7 +53,10 @@ class ApplicationController < ActionController::API
   end
 
   def current_user
-    @current_user ||= user_from_jwt || User.find_by(id: session[:user_id])
+    # A refused "Sign in as" token (expired, or its person now a super admin)
+    # must not fall back to the browser's own
+    # session cookie: that would run the tab as whoever else is signed in.
+    @current_user ||= user_from_jwt || (User.find_by(id: session[:user_id]) unless @refused_sign_in_as)
   end
 
   # The workspace (Account) this request acts in.
@@ -88,6 +91,12 @@ class ApplicationController < ActionController::API
     end
   end
 
+  # Who signed in as this user from the Pushleft console ("Sign in as"), or nil.
+  def signed_in_by
+    current_user
+    @jwt_claims&.dig('imp')
+  end
+
   def authenticate_user!
     render json: { error: 'Not authorized' }, status: :unauthorized unless current_user
   end
@@ -118,8 +127,19 @@ class ApplicationController < ActionController::API
 
     token = header.split(' ').last
     decoded = JWT.decode(token, Rails.application.secret_key_base, true, algorithm: 'HS256')
-    User.find_by(id: decoded.first['id'])
-  rescue JWT::DecodeError, JWT::ExpiredSignature
+    @jwt_claims = decoded.first
+    user = User.find_by(id: decoded.first['id'])
+    # "Sign in as" never reaches a super admin (also one promoted mid-session),
+    # and a deleted person's token is refused, not replaced by a cookie.
+    if @jwt_claims['imp'] && (user.nil? || user.is_super_admin?)
+      @refused_sign_in_as = true
+      return nil
+    end
+    user
+  rescue JWT::ExpiredSignature
+    @refused_sign_in_as = JWT.decode(token, nil, false).first.key?('imp')
+    nil
+  rescue JWT::DecodeError
     nil
   end
 end

@@ -38,6 +38,15 @@ class Rack::Attack
     client_ip(req) if req.path == "/accounts" && req.post?
   end
 
+  # Each request emails an address the caller picks, so keep it tight.
+  throttle("email_change/ip", limit: 5, period: 1.hour) do |req|
+    client_ip(req) if req.path == "/users/email_change" && req.post?
+  end
+
+  throttle("confirm_email_change/ip", limit: 30, period: 5.minutes) do |req|
+    client_ip(req) if req.path == "/users/confirm_email_change" && req.post?
+  end
+
   # Public contact form. Each accepted request sends an email, so keep it tight.
   throttle("contact/ip", limit: 5, period: 1.hour) do |req|
     client_ip(req) if req.path == "/contact" && req.post?
@@ -70,6 +79,18 @@ class Rack::Attack
       auth = req.get_header("HTTP_AUTHORIZATION")
       auth&.start_with?("Bearer ") ? Digest::SHA256.hexdigest(auth) : client_ip(req)
     end
+  end
+
+  # WhatsApp sends, per API key/JWT. Coexistence numbers are capped at 20 msg/s by Meta anyway.
+  throttle("whatsapp/messages", limit: 120, period: 1.minute) do |req|
+    if req.path == "/whatsapp/messages" && req.post?
+      auth = req.get_header("HTTP_AUTHORIZATION")
+      auth.present? ? Digest::SHA256.hexdigest(auth) : client_ip(req)
+    end
+  end
+
+  throttle("whatsapp/embedded_signup/ip", limit: 10, period: 1.hour) do |req|
+    client_ip(req) if req.path == "/whatsapp/embedded_signup" && req.post?
   end
 
   self.throttled_responder = lambda do |_req|

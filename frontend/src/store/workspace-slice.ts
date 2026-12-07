@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { logout } from './auth-slice';
+import { authStorage } from '@/lib/auth-storage';
 
 export interface Workspace {
   id: number;
@@ -21,7 +22,7 @@ interface WorkspaceState {
   activeWorkspaceId: number | null;
 }
 
-const savedWorkspaceId = localStorage.getItem('messy_active_workspace');
+const savedWorkspaceId = authStorage.getItem('messy_active_workspace');
 
 const initialState: WorkspaceState = {
   workspaces: [],
@@ -40,7 +41,7 @@ const workspaceSlice = createSlice({
       const currentValid = action.payload.some((w) => w.id === state.activeWorkspaceId);
       if ((!state.activeWorkspaceId || !currentValid) && action.payload.length > 0) {
         state.activeWorkspaceId = action.payload[0].id;
-        localStorage.setItem('messy_active_workspace', String(action.payload[0].id));
+        authStorage.setItem('messy_active_workspace', String(action.payload[0].id));
       }
     },
     setPendingWorkspaces: (state, action: PayloadAction<Workspace[]>) => {
@@ -48,13 +49,13 @@ const workspaceSlice = createSlice({
     },
     setActiveWorkspace: (state, action: PayloadAction<number>) => {
       state.activeWorkspaceId = action.payload;
-      localStorage.setItem('messy_active_workspace', String(action.payload));
+      authStorage.setItem('messy_active_workspace', String(action.payload));
     },
     clearWorkspace: (state) => {
       state.workspaces = [];
       state.pendingWorkspaces = [];
       state.activeWorkspaceId = null;
-      localStorage.removeItem('messy_active_workspace');
+      authStorage.removeItem('messy_active_workspace');
     },
   },
   // The selection belongs to the session, not the browser. Left behind, the next
@@ -65,7 +66,7 @@ const workspaceSlice = createSlice({
       state.workspaces = [];
       state.pendingWorkspaces = [];
       state.activeWorkspaceId = null;
-      localStorage.removeItem('messy_active_workspace');
+      authStorage.removeItem('messy_active_workspace');
     });
   },
 });

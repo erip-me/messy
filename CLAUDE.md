@@ -10,12 +10,11 @@ widget and social publishing. See [README.md](README.md) for the product overvie
 
 ```
 messy/
-├── backend/          # Rails 8.0 API (Ruby 3.3) — messages, campaigns, inbox, widget API, MCP server
+├── backend/          # Rails 8.1 API (Ruby 3.3) — messages, campaigns, inbox, widget API, MCP server
 │                     # (embeddable chat widget source: app/javascript/widget/)
 ├── frontend/         # React/TypeScript + Vite SPA (the dashboard)
 ├── deploy/           # Terraform for Kubernetes (modules/ + prod/ example environment)
-├── docker-compose.yml# Self-host stack: Postgres + API + worker + SPA
-└── bin/security-scan # Local SAST + dependency/secret/IaC scanning
+└── docker-compose.yml# Self-host stack: Postgres + API + worker + SPA
 ```
 
 `backend/` and `frontend/` have their own CLAUDE.md with component-specific guidance.
@@ -55,7 +54,8 @@ This repo uses a tracked `.githooks/` directory. After cloning, enable it:
 git config core.hooksPath .githooks
 ```
 
-- **pre-push**: Runs all backend tests. Push is blocked if any test fails.
+- **pre-push**: runs `push-tests` (lanes in `.push-tests`): the tests of the changed
+  files only. A failed test stops the push.
 
 ### Backend
 ```bash
@@ -79,7 +79,13 @@ with rich data and fake provider credentials — useful for screenshots and UI w
 
 ## Testing
 
-Backend tests: `cd backend && bin/rails test`. The pre-push hook runs the suite.
+Backend tests: `cd backend && bin/rails test`.
+
+- Run the tests of the code you changed. `git push` runs `push-tests`.
+- GitHub CI runs the full suite on every push. A nightly run on Pushleft (schedule
+  `tests`, through `bin/ci-tests`) runs it too and reruns failures to find flaky tests.
+- Fix real failures from the nightly run. Leave flaky tests alone unless the task is
+  the flakiness. Where to check the run is in CLAUDE.local.md.
 
 ### End-to-end: `bin/e2e`
 
@@ -107,7 +113,7 @@ In `backend/`, the test env points the `primary`, `queue`, and `cable` connectio
 not just `solid_queue_*`/`solid_cable_*`). `db:schema:load` loads all three in sequence,
 each `create_table ..., force: :cascade` dropping+recreating shared tables — so if they
 drift, a later load clobbers the primary's columns.
-- **Symptom:** tests pass in isolation but the full suite (and the pre-push hook) fail
+- **Symptom:** tests pass in isolation but the full suite (and the Pushleft run) fail
   with `column X does not exist` / `unknown attribute` / NOT NULL violations.
 - **Rule:** after ANY migration, run `bin/rails db:schema:dump` so all three regenerate
   together, and commit `schema.rb`, `queue_schema.rb`, and `cable_schema.rb` as a set.
@@ -149,22 +155,3 @@ delivery rules (child messages), so some may deliver while others are rejected.
 - **Kubernetes**: Terraform modules in `deploy/modules/`, example environment in
   `deploy/prod/`, docs at [messy.sh/docs/terraform](https://messy.sh/docs/terraform).
   `terraform.tfvars`, `kubeconfig.yaml` and tfstate are gitignored — keep them that way.
-
-## Security Scanning
-
-Local SAST + dependency/secret/IaC scanning via [OpenGrep](https://github.com/opengrep/opengrep)
-and [Trivy](https://github.com/aquasecurity/trivy). Full details in
-[docs/SECURITY_SCANNING.md](docs/SECURITY_SCANNING.md).
-
-```bash
-# Install once
-brew install trivy
-curl -fsSL https://raw.githubusercontent.com/opengrep/opengrep/main/install.sh | bash
-
-# Run
-bin/security-scan            # everything (backend, frontend, deploy)
-bin/security-scan backend    # one component
-bin/security-scan --deps     # Trivy only (deps/secrets/IaC)
-bin/security-scan --sast     # OpenGrep only (code patterns)
-bin/security-scan --ci       # non-zero exit on HIGH/CRITICAL deps, secrets, or ERROR SAST
-```

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -208,6 +208,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.boolean "read_by_operator", default: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "external_id"
+    t.string "delivery_status"
+    t.index ["account_id", "external_id"], name: "index_conversation_messages_on_account_id_and_external_id", unique: true, where: "(external_id IS NOT NULL)"
     t.index ["account_id"], name: "index_conversation_messages_on_account_id"
     t.index ["conversation_id", "created_at"], name: "index_conversation_messages_on_conversation_id_and_created_at"
     t.index ["conversation_id"], name: "index_conversation_messages_on_conversation_id"
@@ -282,6 +285,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.index ["account_id", "source"], name: "index_conversations_on_account_id_and_source"
     t.index ["account_id", "status"], name: "index_conversations_on_account_id_and_status"
     t.index ["account_id", "ticket_number"], name: "index_conversations_on_account_id_and_ticket_number", unique: true, where: "(ticket_number IS NOT NULL)"
+    t.index ["account_id", "visitor_token"], name: "index_conversations_whatsapp_thread_unique", unique: true, where: "(source = 3)"
     t.index ["account_id"], name: "index_conversations_on_account_id"
     t.index ["assigned_user_id"], name: "index_conversations_on_assigned_user_id"
     t.index ["customer_id"], name: "index_conversations_on_customer_id"
@@ -346,8 +350,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.string "current_page_title"
     t.boolean "online", default: false
     t.jsonb "unsubscribed_categories", default: {}
+    t.string "whatsapp_id"
     t.index ["account_id", "anonymous_token"], name: "idx_customers_anonymous_token_unique", unique: true, where: "(anonymous_token IS NOT NULL)"
     t.index ["account_id", "email"], name: "index_customers_on_account_id_and_email", unique: true
+    t.index ["account_id", "whatsapp_id"], name: "index_customers_on_account_id_and_whatsapp_id", unique: true, where: "(whatsapp_id IS NOT NULL)"
     t.index ["account_id"], name: "index_customers_on_account_id"
     t.index ["email"], name: "index_customers_on_email"
   end
@@ -402,6 +408,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.datetime "updated_at", null: false
     t.boolean "enroll_existing_on_start", default: true, null: false
     t.bigint "sending_identity_id"
+    t.string "anchor_attribute"
+    t.string "restart_attribute"
     t.index ["account_id", "status"], name: "index_drip_campaigns_on_account_id_and_status"
     t.index ["environment_id"], name: "index_drip_campaigns_on_environment_id"
     t.index ["segment_id"], name: "index_drip_campaigns_on_segment_id"
@@ -551,6 +559,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.datetime "updated_at", null: false
     t.bigint "environment_id"
     t.boolean "active", default: true, null: false
+    t.string "platform_verified_waba_id"
     t.index ["account_id", "kind", "active"], name: "index_integrations_on_account_id_and_kind_and_active"
     t.index ["account_id"], name: "index_integrations_on_account_id"
     t.index ["environment_id"], name: "index_integrations_on_environment_id"
@@ -702,6 +711,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.bigint "sending_identity_id"
     t.integer "click_count", default: 0, null: false
     t.datetime "first_clicked_at"
+    t.jsonb "metadata", default: {}, null: false
+    t.string "reply_to"
     t.index ["account_id", "created_at"], name: "index_messages_on_account_id_and_created_at", order: { created_at: :desc }
     t.index ["account_id"], name: "index_messages_on_account_id"
     t.index ["drip_campaign_id"], name: "index_messages_on_drip_campaign_id"
@@ -816,8 +827,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.boolean "is_default", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "personal", default: false, null: false
     t.index ["account_id"], name: "index_sending_identities_on_account_id"
     t.index ["account_id"], name: "index_sending_identities_one_default_per_account", unique: true, where: "is_default"
+  end
+
+  create_table "sign_in_grants", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "token_digest"
+    t.string "granted_by", null: false
+    t.string "granted_by_role"
+    t.string "reason", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token_digest"], name: "index_sign_in_grants_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_sign_in_grants_on_user_id"
   end
 
   create_table "social_alternatives", force: :cascade do |t|
@@ -1066,10 +1092,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.string "preview"
     t.string "channel", default: "email", null: false
     t.string "body_format", default: "html", null: false
+    t.bigint "sending_identity_id"
     t.index ["account_id"], name: "index_templates_on_account_id"
     t.index ["environment_id", "trigger", "channel"], name: "index_templates_on_env_trigger_channel", unique: true
     t.index ["folder_id"], name: "index_templates_on_folder_id"
     t.index ["layout_id"], name: "index_templates_on_layout_id"
+    t.index ["sending_identity_id"], name: "index_templates_on_sending_identity_id"
   end
 
   create_table "users", force: :cascade do |t|
@@ -1087,7 +1115,36 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
     t.boolean "mcp_enabled", default: true, null: false
     t.index ["account_id"], name: "index_users_on_account_id"
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["last_login_at", "id"], name: "index_users_on_last_login_at_and_id", order: { last_login_at: "DESC NULLS LAST", id: :desc }
     t.index ["magic_link_token"], name: "index_users_on_magic_link_token"
+  end
+
+  create_table "whatsapp_message_statuses", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "wamid", null: false
+    t.string "status", null: false
+    t.datetime "occurred_at"
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_whatsapp_message_statuses_on_account_id"
+    t.index ["wamid", "status"], name: "index_whatsapp_message_statuses_on_wamid_and_status", unique: true
+  end
+
+  create_table "whatsapp_webhook_events", force: :cascade do |t|
+    t.bigint "account_id"
+    t.bigint "integration_id"
+    t.string "body_sha256", null: false
+    t.jsonb "payload", null: false
+    t.datetime "processed_at"
+    t.text "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "authorized_integration_ids", default: [], null: false, array: true
+    t.index ["account_id"], name: "index_whatsapp_webhook_events_on_account_id"
+    t.index ["body_sha256"], name: "index_whatsapp_webhook_events_on_body_sha256", unique: true
+    t.index ["integration_id", "created_at"], name: "index_whatsapp_webhook_events_on_integration_id_and_created_at"
+    t.index ["integration_id"], name: "index_whatsapp_webhook_events_on_integration_id"
   end
 
   add_foreign_key "account_memberships", "accounts"
@@ -1169,6 +1226,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
   add_foreign_key "rules", "accounts"
   add_foreign_key "rules", "environments"
   add_foreign_key "segments", "accounts"
+  add_foreign_key "sign_in_grants", "users", on_delete: :cascade
   add_foreign_key "social_alternatives", "social_posts"
   add_foreign_key "social_channels", "integrations"
   add_foreign_key "social_channels", "social_regions"
@@ -1192,5 +1250,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_07_31_190000) do
   add_foreign_key "templates", "environments"
   add_foreign_key "templates", "folders"
   add_foreign_key "templates", "layouts"
+  add_foreign_key "templates", "sending_identities", on_delete: :nullify
   add_foreign_key "users", "accounts"
+  add_foreign_key "whatsapp_message_statuses", "accounts", on_delete: :cascade
+  add_foreign_key "whatsapp_webhook_events", "accounts", on_delete: :cascade
+  add_foreign_key "whatsapp_webhook_events", "integrations", on_delete: :nullify
 end

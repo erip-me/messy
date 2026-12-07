@@ -5,6 +5,9 @@ import { Sidebar } from './sidebar';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import nameLogo from '@/assets/nameLogo.png';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/store';
+import { signedInBy } from '@/lib/auth-storage';
 
 interface LayoutProps {
   children: ReactNode;
@@ -12,6 +15,14 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const user = useSelector((state: RootState) => state.auth.user);
+  const by = signedInBy();
+
+  // Ends this tab's "Sign in as" session (sessionStorage only).
+  const signOut = () => {
+    sessionStorage.clear();
+    window.location.replace('/login');
+  };
 
   return (
     <div className="flex h-screen bg-background">
@@ -41,6 +52,12 @@ export function Layout({ children }: LayoutProps) {
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        {by && (
+          <div className="status-warning flex items-center justify-between gap-3 px-4 py-2 text-sm border-b border-border flex-shrink-0">
+            <span>Signed in as {user?.name || user?.email} by {by}</span>
+            <Button variant="outline" size="sm" onClick={signOut}>Sign out</Button>
+          </div>
+        )}
         {/* Mobile top bar with hamburger */}
         <header className="flex items-center gap-2 h-14 px-3 border-b border-border bg-card flex-shrink-0 lg:hidden">
           <Button

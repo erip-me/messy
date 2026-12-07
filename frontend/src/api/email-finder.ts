@@ -1,6 +1,7 @@
 import request from "../utils/request";
 import { appSettings } from "../utils/constants";
 import { store } from "../store";
+import { authStorage } from '@/lib/auth-storage';
 
 export interface GenerateParams {
   first_name: string;
@@ -34,7 +35,7 @@ export async function verifyStream(
   signal?: AbortSignal
 ) {
   const state = store.getState();
-  const token = state.auth.token || localStorage.getItem("messy_token");
+  const token = state.auth.token || authStorage.getItem("messy_token");
   const envId = state.environment?.activeEnvironmentId?.toString();
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };

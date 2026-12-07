@@ -1,44 +1,36 @@
 class ProcessWhatsappWebhookJob < ApplicationJob
-  include DeliveryStatusUpdating
-
   queue_as :default
 
-  STATUS_RANK = { "accepted" => 0, "sent" => 1, "delivered" => 2, "read" => 3, "failed" => 99 }.freeze
+  # Safe to rerun: WhatsappInbox skips anything already stored.
+  retry_on StandardError, wait: :polynomially_longer, attempts: 5
 
-  def perform(payload)
-    return unless payload["object"] == "whatsapp_business_account"
+  def perform(event_id)
+    event = WhatsappWebhookEvent.find_by(id: event_id)
+    return if event.nil? || event.processed_at
+    return event.update!(processed_at: Time.current) unless event.payload["object"] == "whatsapp_business_account"
 
-    payload["entry"]&.each do |entry|
-      entry["changes"]&.each do |change|
-        next unless change["field"] == "messages"
+    allowed = WhatsappIntegration.where(id: event.authorized_integration_ids, active: true).to_a
+    Array(event.payload["entry"]).each do |entry|
+      next unless entry.is_a?(Hash)
+      for_waba = allowed.select { |i| i.business_account_id.to_s == entry["id"].to_s }
+      if for_waba.empty?
+        Rails.logger.warn "[WhatsApp] webhook #{event.id}: no authorized integration for WABA #{entry["id"]}"
+        next
+      end
 
-        statuses = change.dig("value", "statuses") || []
-        statuses.each { |status_data| process_status(status_data) }
+      Array(entry["changes"]).each do |change|
+        next unless change.is_a?(Hash)
+        # A WABA can hold several numbers; changes carrying a phone_number_id go
+        # only to that number's integration (others in the WABA aren't ours).
+        phone_id = change.dig("value", "metadata", "phone_number_id") if change["value"].is_a?(Hash)
+        targets = phone_id ? for_waba.select { |i| i.phone_id.to_s == phone_id.to_s } : for_waba
+        targets.each { |i| WhatsappInbox.new(i).process(change["field"], change["value"]) }
       end
     end
+
+    event.update!(processed_at: Time.current, error: nil)
+  rescue => e
+    event&.update_column(:error, "#{e.class}: #{e.message}".truncate(1000))
+    raise
   end
-
-  private
-
-  def process_status(status_data)
-    provider_id = status_data["id"]
-    new_status = status_data["status"]
-    errors = status_data["errors"]
-
-    delivery = Delivery.find_by(provider_message_id: provider_id)
-    return unless delivery
-
-    # Only progress forward — never regress status
-    return if status_superseded?(delivery.status, new_status)
-
-    attrs = { status: new_status }
-    if errors.present?
-      attrs[:error] = errors.map { |e| "#{e["code"]}: #{e["title"]}" }.join("; ")
-    end
-
-    delivery.update!(attrs)
-    update_message_status(delivery.message, new_status)
-  end
-
-  # update_message_status / status_superseded? provided by DeliveryStatusUpdating.
 end

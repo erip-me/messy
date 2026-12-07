@@ -14,6 +14,21 @@ class MessageTest < ActiveSupport::TestCase
     assert message.external?
   end
 
+  test "destroy removes its deliveries, opens, clicks and CC/BCC child messages" do
+    message = messages(:email_one)
+    child = Message.create!(account: message.account, environment: message.environment, type: "EmailMessage",
+                            to: "cc@example.com", subject: "cc", body: "<p>cc</p>", parent_message_id: message.id)
+    Delivery.create!(message: message, account: message.account, integration: integrations(:ses), recipient: message.to)
+    Open.create!(message: message, account: message.account, opened_at: Time.current, ip_address: "127.0.0.1")
+    Click.create!(message: child, account: message.account, url: "https://example.com", clicked_at: Time.current)
+
+    message.destroy!
+
+    assert_nil Message.find_by(id: [ message.id, child.id ])
+    assert_equal 0, Delivery.where(message_id: message.id).count + Open.where(message_id: message.id).count +
+                    Click.where(message_id: [ message.id, child.id ]).count
+  end
+
   test "enum values for status" do
     assert messages(:email_one).sent?
     assert messages(:pending_email).pending?

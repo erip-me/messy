@@ -1,0 +1,7 @@
+# push-tests lanes (~/Development/tools/push-tests). Paths are relative to the repo root.
+minitest backend
+vitest frontend
+# Initializers have no test file of the same name: run their tests when one changes.
+run backend config/initializers/ bin/rails test test/initializers
+# A push runs only these quick lanes. The full suite runs nightly on Pushleft
+# (schedule `tests` in the deploy repo's manifest): a push run would skip the nightly.

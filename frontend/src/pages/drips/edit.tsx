@@ -14,11 +14,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import toast from 'react-hot-toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { transformMarkdown } from '@/utils/markdown-transformer';
 import { PreviewFrame, PlaintextPreview } from '@/components/template-preview';
 import { ConditionGroupBlock, serialiseGroup, hydrateGroup, uid } from '@/components/condition-builder';
 import { ConditionGroup, Attribute, getAttributes, getSegments, Segment } from '@/api/segments';
-import { listTemplates, Template } from '@/api/templates';
+import { listTemplates, renderTemplate, Template } from '@/api/templates';
+import { SendTemplateTest } from '@/components/send-template-test';
 import { listFolders, Folder as FolderType } from '@/api/folders';
 import { TemplateTreePicker } from '@/components/template-tree-picker';
 import { getSendingIdentities, SendingIdentity } from '@/api/sending-identities';
@@ -52,6 +52,12 @@ function newStep(): StepDraft {
   return { localId: uid(), templateId: null, channel: 'email', delayDays: 0, conditions: emptyGroup(), onFail: 'skip', sentCount: 0 };
 }
 
+function anchorLabel(days: number, attr: string): string {
+  if (days === 0) return `On ${attr}`;
+  const n = Math.abs(days);
+  return `${n} day${n === 1 ? '' : 's'} ${days < 0 ? 'before' : 'after'} ${attr}`;
+}
+
 function fromApiStep(s: DripStep): StepDraft {
   return {
     localId: uid(),
@@ -65,21 +71,26 @@ function fromApiStep(s: DripStep): StepDraft {
   };
 }
 
-// Client-side template preview (mirrors the templates editor / campaign wizard).
+// Server-rendered (POST /templates/:id/render), so the preview is exactly what
+// the step sends: layout, markdown transformers and all. Unknown variables
+// render empty.
 function TemplatePreview({ template }: { template: Template | null }) {
+  const [html, setHtml] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!template) return;
+    setHtml(null);
+    setError(false);
+    renderTemplate(template.id).then(r => setHtml(r.html)).catch(() => setError(true));
+  }, [template]);
+
   if (!template || !template.body) {
     return <div className="p-6 text-muted-foreground text-sm text-center">Select a template to preview it</div>;
   }
-  try {
-    let preview = template.body.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, name) => name);
-    if (template.body_format === 'markdown') preview = transformMarkdown(preview, {});
-    if (template.channel !== 'email') {
-      return <PlaintextPreview text={preview} />;
-    }
-    return <PreviewFrame html={preview} minHeight={320} title="Template Preview" />;
-  } catch {
-    return <div className="p-4 text-destructive text-sm">Preview error</div>;
-  }
+  if (error) return <div className="p-4 text-destructive text-sm">Preview error</div>;
+  if (html === null) return <Skeleton className="h-80 m-4" />;
+  if (template.channel !== 'email') return <PlaintextPreview text={html} />;
+  return <PreviewFrame html={html} minHeight={320} title="Template Preview" />;
 }
 
 export function DripDesignerPage() {
@@ -103,6 +114,8 @@ export function DripDesignerPage() {
   const [segments, setSegments] = useState<Segment[]>([]);
   const [identities, setIdentities] = useState<SendingIdentity[]>([]);
   const [sendingIdentityId, setSendingIdentityId] = useState<number | null>(null);
+  // Set over the API/MCP: step delays then count from this customer date attribute.
+  const [anchorAttribute, setAnchorAttribute] = useState<string | null>(null);
   const [projection, setProjection] = useState<DripProjection | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -126,6 +139,7 @@ export function DripDesignerPage() {
         setExitOnLeave(d.exit_on_segment_leave);
         setEnrollExisting(d.enroll_existing_on_start);
         setSendingIdentityId(d.sending_identity_id);
+        setAnchorAttribute(d.anchor_attribute);
         setStatus(d.status);
         setSteps(d.steps.map(fromApiStep));
       })
@@ -405,7 +419,14 @@ export function DripDesignerPage() {
                     )}
 
                     {/* Wait node */}
-                    {step.delayDays > 0 && (
+                    {anchorAttribute ? (
+                      <div className="flex flex-col items-center">
+                        <button onClick={(e) => { e.stopPropagation(); setSelected(idx); }} className="flex items-center gap-2 rounded-full border bg-card shadow-sm px-3 py-1.5 text-xs hover:border-primary">
+                          <Clock className="h-3.5 w-3.5 text-muted-foreground" />{anchorLabel(step.delayDays, anchorAttribute)}
+                        </button>
+                        <div className="h-4 w-px bg-border" />
+                      </div>
+                    ) : step.delayDays > 0 && (
                       <div className="flex flex-col items-center">
                         <button onClick={(e) => { e.stopPropagation(); setSelected(idx); }} className="flex items-center gap-2 rounded-full border bg-card shadow-sm px-3 py-1.5 text-xs hover:border-primary">
                           <Clock className="h-3.5 w-3.5 text-muted-foreground" />Wait {step.delayDays} day{step.delayDays === 1 ? "" : "s"}
@@ -534,9 +555,16 @@ export function DripDesignerPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label>Send after (days)</Label>
-                    <Input type="number" min={0} value={selectedStep.delayDays}
-                      onChange={e => updateStep(selected!, { delayDays: Math.max(0, Number(e.target.value) || 0) })} />
-                    <p className="text-xs text-muted-foreground">Counted from the previous message actually sent.</p>
+                    <Input type="number" min={anchorAttribute ? undefined : 0} value={selectedStep.delayDays}
+                      onChange={e => {
+                        const days = Number(e.target.value) || 0;
+                        updateStep(selected!, { delayDays: anchorAttribute ? days : Math.max(0, days) });
+                      }} />
+                    <p className="text-xs text-muted-foreground">
+                      {anchorAttribute
+                        ? `Counted from the customer's ${anchorAttribute} date. Negative = before it.`
+                        : 'Counted from the previous message actually sent.'}
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label>Only send if…</Label>
@@ -571,6 +599,11 @@ export function DripDesignerPage() {
                       <div className="border rounded-md bg-card min-h-[200px] overflow-hidden">
                         <TemplatePreview template={selectedTemplate} />
                       </div>
+                      {selectedTemplate?.channel === 'email' && (
+                        <div className="mt-3">
+                          <SendTemplateTest templateId={selectedTemplate.id} sendingIdentityId={sendingIdentityId} />
+                        </div>
+                      )}
                     </TabsContent>
                   </Tabs>
                 </CardContent>

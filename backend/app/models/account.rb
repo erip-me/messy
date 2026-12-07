@@ -2,24 +2,28 @@
 # internal code keep the `account` name (see CLAUDE.md § Workspaces). "Account" in
 # user-facing copy means a person's login, which is `User`, not this.
 class Account < ApplicationRecord
-  # Billing plans. Paid plans map to a Stripe Price via env vars (set with the
-  # test/live keys). `free` is the open-source / self-host plan (no subscription).
+  # Billing plans. Paid plans map to a Stripe Price per interval via env vars (set
+  # with the test/live keys). Yearly is 15% off twelve months. `free` is the
+  # open-source / self-host plan (no subscription).
   PLANS = {
-    "free"    => { name: "Open source",    amount: 0,    price_env: nil,                   coming_soon: false },
-    "byok"    => { name: "Cloud · BYOK",    amount: 2000, price_env: "STRIPE_PRICE_BYOK",    coming_soon: false },
-    "managed" => { name: "Cloud · Managed", amount: 6000, price_env: "STRIPE_PRICE_MANAGED", coming_soon: false },
+    "free"    => { name: "Open source",    amount: 0,    yearly_amount: 0,     price_env: nil,                   coming_soon: false },
+    "byok"    => { name: "Cloud · BYOK",    amount: 2000, yearly_amount: 20400, price_env: "STRIPE_PRICE_BYOK",    coming_soon: false },
+    "managed" => { name: "Cloud · Managed", amount: 6000, yearly_amount: 61200, price_env: "STRIPE_PRICE_MANAGED", coming_soon: true },
   }.freeze
 
   PAID_PLANS = %w[byok managed].freeze
+  INTERVALS = %w[month year].freeze
 
-  def self.price_id_for(plan)
+  # Yearly prices live next to the monthly one: STRIPE_PRICE_BYOK_YEARLY.
+  def self.price_id_for(plan, interval = "month")
     env = PLANS.dig(plan, :price_env)
+    env &&= "#{env}_YEARLY" if interval == "year"
     env && ENV[env].presence
   end
 
   def self.plan_for_price(price_id)
     return nil if price_id.blank?
-    PLANS.keys.find { |k| price_id_for(k) == price_id }
+    PLANS.keys.find { |k| INTERVALS.any? { |i| price_id_for(k, i) == price_id } }
   end
 
   def paid_plan?
@@ -28,6 +32,16 @@ class Account < ApplicationRecord
 
   def plan_display_name
     PLANS.dig(plan, :name) || plan.to_s.titleize
+  end
+
+  # The workspace's own logo, shown in the switcher. Raster only: an SVG blob
+  # served from our domain is a script vector.
+  LOGO_TYPES = %w[image/png image/jpeg image/webp image/gif].freeze
+  LOGO_MAX_BYTES = 2.megabytes
+  has_one_attached :logo
+
+  def logo_url
+    logo.attached? ? Rails.application.routes.url_helpers.rails_blob_url(logo) : nil
   end
 
   # Destroy order matters: FK constraints require children before parents.
@@ -62,7 +76,8 @@ class Account < ApplicationRecord
   has_many :deliveries, dependent: :destroy
   has_many :customer_activities, dependent: :destroy
   has_many :messages, dependent: :destroy
-  has_many :rules, dependent: :destroy
+  # Same first-match-wins precedence as Environment#rules.
+  has_many :rules, -> { order(:id) }, dependent: :destroy
   has_many :templates, dependent: :destroy
   has_many :folders, dependent: :destroy
   has_many :integrations, dependent: :destroy

@@ -19,10 +19,11 @@ class Message < ApplicationRecord
   SECURITY_SENSITIVE_PATTERN = /(?<![a-z])(?:otp|magic|2fa|mfa|passwords?|passcode|verif\w*|one.?time|sign.?in|log.?in|activate|reset|security|confirm.?email|email.?confirm)/i
 
   has_many_attached :attachments
-  has_many :deliveries
-  has_many :opens
-  has_many :clicks
-  has_many :child_messages, class_name: 'Message', foreign_key: :parent_message_id
+  # Their foreign keys would refuse the delete of a message that still has them.
+  has_many :deliveries, dependent: :delete_all
+  has_many :opens, dependent: :delete_all
+  has_many :clicks, dependent: :delete_all
+  has_many :child_messages, class_name: 'Message', foreign_key: :parent_message_id, dependent: :destroy
 
   belongs_to :account
   belongs_to :environment
@@ -35,6 +36,8 @@ class Message < ApplicationRecord
   # A caller can pass any sending_identity_id; make sure it's one of this
   # account's identities so account A can't send using account B's From line.
   validate :sending_identity_belongs_to_account, if: :sending_identity_id
+  # Caller-supplied metadata (e.g. who composed it) is a flat key/value hash.
+  validate :metadata_is_flat
 
   enum :scope, {
     any: 0,
@@ -177,6 +180,12 @@ class Message < ApplicationRecord
       sign: ->(url) { tracking_link_signature(url, CLICK_SIGNATURE_PURPOSE) },
       skip: ->(url) { !trackable_link?(url, base) }
     )
+  end
+
+  def metadata_is_flat
+    return if metadata.is_a?(Hash) && metadata.values.all? { |v| v.nil? || v.is_a?(String) || v.is_a?(Numeric) || v == true || v == false }
+
+    errors.add(:metadata, "must be a flat hash of string, number or boolean values")
   end
 
   def sending_identity_belongs_to_account

@@ -19,7 +19,10 @@ COPY . .
 RUN touch .env
 
 # Build the application
-RUN yarn build
+# The source maps are for error tracking, not for serving. This image is the
+# self-host build: it reports to no Sentry of ours, so nothing uploads them here.
+# A self-hoster with their own Sentry uploads dist/**/*.map from `yarn build`.
+RUN yarn build && find dist -name '*.map' -delete
 
 # Production stage
 FROM node:20-alpine
@@ -35,7 +38,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/vite.config.ts ./
 COPY --from=builder /app/env.sh ./
 # Seed .env with keys so env.sh can override from container env vars
-RUN printf 'MESSY_API_URL=\nCORS_DOMAIN=\nPOSTHOG_KEY=\nPOSTHOG_HOST=\nTURNSTILE_SITE_KEY=\n' > .env
+RUN printf 'MESSY_API_URL=\nCORS_DOMAIN=\nPOSTHOG_KEY=\nPOSTHOG_HOST=\nTURNSTILE_SITE_KEY=\nSENTRY_DSN=\nSENTRY_RELEASE=\nSENTRY_ENVIRONMENT=\n' > .env
 
 ENV NODE_ENV=production
 

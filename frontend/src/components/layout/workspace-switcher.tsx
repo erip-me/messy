@@ -1,10 +1,11 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Check, ChevronsUpDown, Settings2 } from 'lucide-react';
 import { RootState } from '@/store';
 import { setActiveWorkspace, Workspace } from '@/store/workspace-slice';
 import { setActiveEnvironment, clearEnvironment } from '@/store/environment-slice';
+import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -102,6 +103,22 @@ export function WorkspaceSwitcher({ onNavigate }: WorkspaceSwitcherProps) {
     : undefined;
 
   const justSelectedRef = useRef(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  // Type-to-search across both levels. A workspace-name match keeps all its
+  // environments; otherwise only the matching environments show, under their
+  // workspace. While searching, the tree is flattened so matches are visible
+  // without opening submenus.
+  const searchResults = q
+    ? workspaces
+        .map((ws) => {
+          const envs = environmentsFor(ws);
+          if (ws.name.toLowerCase().includes(q)) return { ws, envs };
+          return { ws, envs: envs.filter((e) => e.name.toLowerCase().includes(q)) };
+        })
+        .filter(({ ws, envs }) => envs.length > 0 || ws.name.toLowerCase().includes(q))
+    : [];
 
   // One pick sets both. Setting the target environment up front (instead of
   // clearing and waiting for the refetch to auto-select the first one) is what
@@ -133,7 +150,11 @@ export function WorkspaceSwitcher({ onNavigate }: WorkspaceSwitcherProps) {
   if (!multiWorkspace && environments.length === 0) return null;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => {
+      if (!open) setQuery('');
+      // Land in the search box once Radix has placed focus on the menu.
+      else if (multiWorkspace) setTimeout(() => searchRef.current?.focus());
+    }}>
       <DropdownMenuTrigger
         aria-label="Switch workspace or environment"
         className="flex w-full items-center gap-2.5 rounded-lg border border-input bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 data-[state=open]:bg-accent"
@@ -164,6 +185,48 @@ export function WorkspaceSwitcher({ onNavigate }: WorkspaceSwitcherProps) {
       >
         {multiWorkspace ? (
           <>
+            <div className="p-1 pb-2">
+              <Input
+                ref={searchRef}
+                aria-label="Search workspaces and environments"
+                placeholder="Search…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                // Keep Radix's menu typeahead from eating keystrokes; arrows
+                // and Escape still reach the menu.
+                onKeyDown={(e) => {
+                  if (!['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(e.key)) e.stopPropagation();
+                }}
+                className="h-8"
+              />
+            </div>
+            {q ? (
+              searchResults.length === 0 ? (
+                <p className="px-3 py-4 text-center text-sm text-muted-foreground">No matches</p>
+              ) : (
+                searchResults.map(({ ws, envs }) => (
+                  <div key={ws.id}>
+                    <DropdownMenuItem className="gap-2.5" onSelect={() => switchTo(ws.id, envs[0]?.id)}>
+                      <WorkspaceAvatar ws={ws} />
+                      <span className="truncate font-medium text-foreground">{ws.name}</span>
+                      {ws.id === activeWorkspaceId && envs.length === 0 && (
+                        <Check className="ml-auto h-4 w-4 shrink-0 text-primary" />
+                      )}
+                    </DropdownMenuItem>
+                    {envs.map((env) => (
+                      <div key={env.id} className="pl-6">
+                        <EnvironmentItem
+                          env={env}
+                          selected={ws.id === activeWorkspaceId && env.id === activeEnvironmentId}
+                          onSelect={() => switchTo(ws.id, env.id)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )
+            ) : (
+            <>
             <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
             {workspaces.map((ws) => {
               const envs = environmentsFor(ws);
@@ -228,6 +291,8 @@ export function WorkspaceSwitcher({ onNavigate }: WorkspaceSwitcherProps) {
                 </DropdownMenuSub>
               );
             })}
+            </>
+            )}
           </>
         ) : (
           <>

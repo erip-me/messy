@@ -86,10 +86,14 @@ class ProcessMessageJob < ApplicationJob
         type: parent.type,
         trigger: parent.trigger,
         to: recipient[:raw],
+        reply_to: parent.reply_to,
         subject: parent.subject,
         body: parent.body,
         tags: parent.tags,
         scope: parent.scope,
+        sending_identity_id: parent.sending_identity_id,
+        language: parent.language,
+        metadata: parent.metadata,
         status: status
       )
 

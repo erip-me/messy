@@ -175,7 +175,10 @@ export function InboxPage() {
   // WebSocket for inbox updates
   useEffect(() => {
     if (!account) return;
-    const cable = createAuthenticatedConsumer();
+    const cable = createAuthenticatedConsumer(() => {
+      loadConversations();
+      if (activeConversationIdRef.current) loadConversation(activeConversationIdRef.current);
+    });
     if (!cable) return;
 
     const subscription = cable.subscriptions.create(
@@ -190,6 +193,9 @@ export function InboxPage() {
             if (activeConversationIdRef.current) {
               loadConversation(activeConversationIdRef.current);
             }
+          }
+          if (data.type === "message_updated" && activeConversationIdRef.current === data.conversation_id) {
+            setMessages((prev) => prev.map((m) => (m.id === data.message.id ? data.message : m)));
           }
           if (data.type === "new_message" && activeConversationIdRef.current === data.conversation_id) {
             setMessages((prev) => {

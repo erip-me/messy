@@ -37,6 +37,8 @@ Rails.application.routes.draw do
       patch :onboarding
       post :accept_invitation
       delete :decline_invitation
+      patch :logo
+      delete :logo, action: :remove_logo
     end
   end
 
@@ -52,6 +54,8 @@ Rails.application.routes.draw do
     collection do
       get    'invitations',     to: 'users#invitations'
       delete 'invitations/:id', to: 'users#revoke_invitation'
+      post   'email_change',         to: 'users#request_email_change'
+      post   'confirm_email_change', to: 'users#confirm_email_change'
     end
   end
 
@@ -69,7 +73,15 @@ Rails.application.routes.draw do
       get 'attachments/:attachment_id', action: :attachment, as: :attachment
     end
   end
-  resources :templates
+  resources :templates do
+    member do
+      # `render` would shadow ActionController#render, hence the action name.
+      post :render, action: :render_preview
+      post :send_test
+      post :attachments, action: :add_attachment
+      delete 'attachments/:attachment_id', action: :remove_attachment
+    end
+  end
   resources :layouts
   post '/sync', to: 'sync#create'
   resources :folders do
@@ -86,7 +98,7 @@ Rails.application.routes.draw do
       post :unregister
     end
   end
-  resources :customers, only: [:index, :show, :destroy] do
+  resources :customers, only: [:index, :show, :update, :destroy] do
     collection do
       get :recent_activities
       get :export
@@ -117,16 +129,21 @@ Rails.application.routes.draw do
     end
   end
 
-  # Super Admin routes
-  namespace :admin, module: :super_admin do
-    resources :accounts do
-      resources :users, only: [:index]
-    end
-    resources :users do
-      member do
-        post :toggle_super_admin
-      end
-    end
+  # Pushleft App admin (protocol 1): the operator back office, called by the
+  # Pushleft console with a signed token per request. Answers 404 unless
+  # PUSHLEFT_ADMIN_JWKS and PUSHLEFT_ADMIN_AUDIENCE are set. The catch-all keeps
+  # every path under the prefix behind the same check.
+  scope '/_pushleft/admin', controller: 'pushleft_admin', format: false do
+    get    'schema',        action: :schema
+    get    'overview',      action: :overview
+    get    ':resource',     action: :index
+    post   ':resource',     action: :create
+    get    ':resource/:id', action: :show
+    patch  ':resource/:id', action: :update
+    delete ':resource/:id', action: :destroy
+    post   ':resource/:id/actions/:action_name', action: :run_action
+    post   ':resource/:id/sign-in', action: :sign_in
+    match  '(*path)', action: :not_found, via: :all
   end
 
   get 'dashboard/stats', to: 'dashboard#stats'
@@ -136,6 +153,9 @@ Rails.application.routes.draw do
   post 'tools/email_finder/verify', to: 'email_finder#verify'
   post 'tools/email_finder/verify_stream', to: 'email_finder#verify_stream'
 
+  # Redeems a one-time "Sign in as" link from the Pushleft console.
+  post 'sign_in_as', to: 'sign_in_grants#redeem'
+
   resources :magic_links, only: [:create] do
     collection do
       get :validate
@@ -143,9 +163,14 @@ Rails.application.routes.draw do
     end
   end
 
-  # WhatsApp Meta webhook (verification + status callbacks)
+  # WhatsApp Cloud API: webhook (verification + all notifications) and send/onboarding API
   get  'whatsapp/webhook', to: 'whatsapp_webhooks#verify'
   post 'whatsapp/webhook', to: 'whatsapp_webhooks#callback'
+  post 'whatsapp/messages',        to: 'whatsapp#create_message'
+  get  'whatsapp/window',          to: 'whatsapp#window'
+  get  'whatsapp/embedded_signup', to: 'whatsapp#signup_config'
+  post 'whatsapp/embedded_signup', to: 'whatsapp#signup'
+  get  'whatsapp/diagnostics',     to: 'whatsapp#diagnostics'
 
   # SES SNS webhook (delivery, bounce, complaint notifications)
   post 'ses/webhook', to: 'ses_webhooks#callback'
@@ -200,6 +225,7 @@ Rails.application.routes.draw do
 
   # Socials content provisioning (environment API key auth).
   post 'socials/provision', to: 'socials/provisioning#create'
+  get  'social_media/:signed_id/*filename', to: 'social_media#show', as: :social_media, format: false
 
   get 'campaign_track/:token/open.png',      to: 'campaign_tracking#open', as: 'campaign_track_open'
   get 'campaign_track/:token/click',         to: 'campaign_tracking#click', as: 'campaign_track_click'
