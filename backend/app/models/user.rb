@@ -6,6 +6,7 @@ class User < ApplicationRecord
   has_one :operator_profile, dependent: :destroy
   has_many :assigned_conversations, class_name: "Conversation", foreign_key: :assigned_user_id, dependent: :nullify
   has_many :mcp_grants, dependent: :destroy
+  has_many :passkeys, dependent: :destroy
 
   # A user can belong to several accounts ("workspaces" in the UI).
   has_many :account_memberships, dependent: :destroy
@@ -86,6 +87,14 @@ class User < ApplicationRecord
     self.magic_link_token = nil
     self.magic_link_token_expires_at = nil
     save!
+  end
+
+  # The opaque WebAuthn user handle: stable per person, and not their id or
+  # email, which the authenticator would store.
+  def webauthn_id
+    WebAuthn.standard_encoder.encode(
+      OpenSSL::HMAC.digest("SHA256", Rails.application.secret_key_base, "passkey-user:#{id}")
+    )
   end
 
   private

@@ -27,6 +27,10 @@ class Rack::Attack
     client_ip(req) if req.path.start_with?("/magic_links/validate")
   end
 
+  throttle("passkeys/sign_in/ip", limit: 30, period: 5.minutes) do |req|
+    client_ip(req) if req.path.start_with?("/passkeys/sign_in") && req.post?
+  end
+
   throttle("signup/ip", limit: 5, period: 1.hour) do |req|
     client_ip(req) if req.path == "/signup" && req.post?
   end

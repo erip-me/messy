@@ -18,6 +18,7 @@ import { Loader2, Upload } from "lucide-react";
 import { WorkspaceAvatar } from "@/components/layout/workspace-switcher";
 import toast from "react-hot-toast";
 import request from "@/utils/request";
+import { PasskeysCard } from "./passkeys-card";
 
 export function SettingsPage() {
   const dispatch = useDispatch();
@@ -142,6 +143,8 @@ export function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <PasskeysCard />
 
       <Card className="mb-6">
         <CardHeader>

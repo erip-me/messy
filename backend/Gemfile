@@ -34,6 +34,8 @@ gem 'web-push'
 
 # jwt token
 gem 'jwt'
+# passkeys (WebAuthn)
+gem 'webauthn'
 
 # billing
 gem 'stripe', '~> 13.0'

@@ -156,6 +156,14 @@ Rails.application.routes.draw do
   # Redeems a one-time "Sign in as" link from the Pushleft console.
   post 'sign_in_as', to: 'sign_in_grants#redeem'
 
+  resources :passkeys, only: [:index, :create, :destroy] do
+    collection do
+      post :options
+      post :sign_in_options
+      post :sign_in
+    end
+  end
+
   resources :magic_links, only: [:create] do
     collection do
       get :validate

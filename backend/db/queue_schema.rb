@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -771,6 +771,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
     t.index ["customer_id", "visited_at"], name: "index_page_visits_on_customer_id_and_visited_at"
   end
 
+  create_table "passkey_challenges", force: :cascade do |t|
+    t.string "challenge", null: false
+    t.bigint "user_id"
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["challenge"], name: "index_passkey_challenges_on_challenge", unique: true
+    t.index ["user_id"], name: "index_passkey_challenges_on_user_id"
+  end
+
+  create_table "passkeys", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "external_id", null: false
+    t.string "public_key", null: false
+    t.bigint "sign_count", default: 0, null: false
+    t.string "name", null: false
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["external_id"], name: "index_passkeys_on_external_id", unique: true
+    t.index ["user_id"], name: "index_passkeys_on_user_id"
+  end
+
   create_table "rules", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.bigint "environment_id", null: false
@@ -1223,6 +1245,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
   add_foreign_key "operator_profiles", "users"
   add_foreign_key "page_visits", "accounts"
   add_foreign_key "page_visits", "customers"
+  add_foreign_key "passkey_challenges", "users", on_delete: :cascade
+  add_foreign_key "passkeys", "users", on_delete: :cascade
   add_foreign_key "rules", "accounts"
   add_foreign_key "rules", "environments"
   add_foreign_key "segments", "accounts"

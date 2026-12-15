@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2 } from 'lucide-react';
+import { KeyRound, Loader2 } from 'lucide-react';
 import request from '@/utils/request';
 import toast from 'react-hot-toast';
+import { passkeysSupported, signInWithPasskey } from '@/utils/passkeys';
 
 export function LoginPage() {
   const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
@@ -57,6 +58,22 @@ export function LoginPage() {
       setStep('token');
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to send magic link');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePasskey = async () => {
+    setIsLoading(true);
+    try {
+      const data = await signInWithPasskey();
+      dispatch(setCredentials({ user: data.user, account: data.account, token: data.token }));
+      toast.success('Welcome back!');
+    } catch (error: any) {
+      // NotAllowedError: the person closed the browser's passkey prompt.
+      if (error?.name !== 'NotAllowedError') {
+        toast.error(error.response?.data?.error || 'Passkey sign-in failed');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -124,6 +141,12 @@ export function LoginPage() {
                   'Send Magic Link'
                 )}
               </Button>
+              {passkeysSupported() && (
+                <Button type="button" variant="outline" className="w-full" disabled={isLoading} onClick={handlePasskey}>
+                  <KeyRound className="mr-2 h-4 w-4" />
+                  Sign in with a passkey
+                </Button>
+              )}
             </form>
           ) : (
             <form onSubmit={handleValidateToken} className="space-y-4">
