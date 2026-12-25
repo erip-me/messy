@@ -21,6 +21,7 @@ declare global {
         opts: {
           sitekey: string;
           action?: string;
+          theme?: 'auto' | 'light' | 'dark';
           callback?: (token: string) => void;
           'expired-callback'?: () => void;
         }
@@ -46,6 +47,8 @@ export function SignupPage() {
       window.turnstile?.render(turnstileRef.current!, {
         sitekey: appSettings.turnstileSiteKey,
         action: 'turnstile-spin-v1',
+        // White on the default light page; dark only if they chose Messy's dark mode.
+        theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
         callback: setTurnstileToken,
         'expired-callback': () => setTurnstileToken(''),
       });
