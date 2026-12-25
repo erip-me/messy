@@ -137,4 +137,37 @@ class ContactsControllerTest < ActionDispatch::IntegrationTest
     body = ActionMailer::Base.deliveries.last.html_part&.body.to_s.presence || ActionMailer::Base.deliveries.last.body.to_s
     assert_not_includes body, "alert(1)"
   end
+
+  test "refuses an enquiry without a Turnstile token when Turnstile is on" do
+    ENV["TURNSTILE_SECRET_KEY"] = "test-secret"
+    Net::HTTP.expects(:post_form).never
+    assert_no_enqueued_emails do
+      post "/contact", params: VALID.merge(waitlist: true), as: :json
+    end
+    assert_response :unprocessable_entity
+  ensure
+    ENV.delete("TURNSTILE_SECRET_KEY")
+  end
+
+  test "refuses an enquiry whose Turnstile token fails" do
+    ENV["TURNSTILE_SECRET_KEY"] = "test-secret"
+    Net::HTTP.stubs(:post_form).returns(stub(body: { success: false }.to_json))
+    assert_no_enqueued_emails do
+      post "/contact", params: VALID.merge(turnstile_token: "bad"), as: :json
+    end
+    assert_response :unprocessable_entity
+  ensure
+    ENV.delete("TURNSTILE_SECRET_KEY")
+  end
+
+  test "accepts an enquiry whose Turnstile token passes" do
+    ENV["TURNSTILE_SECRET_KEY"] = "test-secret"
+    Net::HTTP.stubs(:post_form).returns(stub(body: { success: true }.to_json))
+    assert_enqueued_emails 1 do
+      post "/contact", params: VALID.merge(turnstile_token: "tok"), as: :json
+    end
+    assert_response :created
+  ensure
+    ENV.delete("TURNSTILE_SECRET_KEY")
+  end
 end

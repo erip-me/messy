@@ -1,11 +1,13 @@
 # Public, unauthenticated. Reached by the marketing site's contact and
 # enterprise forms (a static export on Cloudflare Pages, so it has no server of
-# its own). Abuse control: Rack::Attack throttle + honeypot. Nothing is
+# its own). Abuse control: Turnstile, Rack::Attack throttle and a honeypot. Nothing is
 # persisted; the enquiry (or Managed waitlist signup) is emailed to the sales inbox.
 #
 # ponytail: no Contact model. Email is the deliverable and the inbox is the
 # system of record. Add a table when someone wants a lead pipeline.
 class ContactsController < ApplicationController
+  include TurnstileVerification
+
   REQUIRED = %i[name email message].freeze
   # The enterprise wizard leaves both free-text answers optional; who they are and
   # what they're after (a required select on the client) is enough to reply.
@@ -28,6 +30,7 @@ class ContactsController < ApplicationController
     # Honeypot: a real browser leaves this hidden field empty, bots fill it in.
     # Answer 201 either way so a bot learns nothing from the response.
     return render(json: { ok: true }, status: :created) if params[:website].present?
+    return render(json: { error: FAILED_MESSAGE }, status: :unprocessable_entity) unless turnstile_valid?
 
     contact = LIMITS.keys.index_with { |k| params[k].to_s.strip }
     contact[:channels] = Array(params[:channels]).first(MAX_CHANNELS).map { |c| c.to_s.strip }
